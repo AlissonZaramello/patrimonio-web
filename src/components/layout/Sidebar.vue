@@ -5,7 +5,6 @@
       </div>
 
       <nav class="sidebar-nav">
-        <!-- Item ativo -->
         <RouterLink to="/dashboard" class="nav-item">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
@@ -14,6 +13,17 @@
           </svg>
 
           <span>Dashboard</span>
+        </RouterLink>
+
+        <RouterLink v-if="ehAdministrador" to="/estrutura" class="nav-item">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <rect x="14" y="14" width="7" height="7" rx="1" />
+          </svg>
+
+          <span>Estrutura</span>
         </RouterLink>
 
         <RouterLink to="/patrimonios" class="nav-item">

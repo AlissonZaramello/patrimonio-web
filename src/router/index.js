@@ -11,6 +11,7 @@ import EsqueciSenhaView from '@/views/EsqueciSenhaView.vue'
 import ResetarSenhaView from '@/views/ResetarSenhaView.vue'
 import ConferenciasView from '@/views/ConferenciasView.vue'
 import CiclosView from '@/views/CiclosView.vue'
+import EstruturaView from '@/views/EstruturaView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -118,6 +119,17 @@ const router = createRouter({
             requiresAdmin: true
           }
         },
+
+        {
+          path: 'estrutura',
+          component: EstruturaView,
+          meta: {
+            title: 'Gerenciamento de Estrutura',
+            description: 'Administração de blocos, salas e atribuições de responsabilidade',
+            requiresAdmin: true,
+          },
+        },
+
       ],
     },
 
