@@ -75,7 +75,7 @@
           <tbody>
             <tr v-for="conferencia in conferenciasFiltradas":key="conferencia.id">
 
-              <td :title="conferencia.id"> {{ conferencia.id.slice(0, 8) }} </td>
+              <td :title="conferencia.nome"> {{ conferencia.cicloNome }} </td>
 
               <td :title="conferencia.salaId"> {{ conferencia.salaNome || conferencia.salaId }} </td>
 
@@ -111,7 +111,7 @@
 
       <div class="informacoes">
 
-        <p> <strong>Conferência:</strong> {{ conferenciaSelecionada.id }} </p>
+        <p> <strong>Conferência:</strong> {{ conferenciaSelecionada.cicloNome }} </p>
         <p> <strong>Sala:</strong> {{ conferenciaSelecionada.salaNome || conferenciaSelecionada.salaId }} </p>
         <p> <strong>Status:</strong> {{ formatarStatus(conferenciaSelecionada.status) }} </p>
         <p> <strong>Patrimônios esperados:</strong> {{ conferenciaSelecionada.totalEsperados }} </p>

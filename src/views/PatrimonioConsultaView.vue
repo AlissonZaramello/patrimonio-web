@@ -7,14 +7,8 @@
       <!-- Breadcrumb -->
       <nav class="breadcrumb">
         <RouterLink to="/dashboard">Dashboard</RouterLink>
-
         <span class="breadcrumb-separator">›</span>
-
-        <RouterLink to="/patrimonios">Patrimônios</RouterLink>
-
-        <span class="breadcrumb-separator">›</span>
-
-        <span class="breadcrumb-current">Consulta</span>
+        <span class="breadcrumb-current">Patrimônios</span>
       </nav>
 
       <!-- Filtros de pesquisa -->
@@ -49,6 +43,21 @@
               <option v-for="sala in salas" :key="sala" :value="sala">
                 {{ sala }}
               </option>
+            </select>
+          </div>
+
+          <div class="filtro-field">
+            <label for="filtroCategoria">Categoria</label>
+
+            <select id="filtroCategoria" v-model="filtros.categoria">
+
+              <option value="">Todas as categorias</option>
+
+              <option v-for="categoria in categorias":key="categoria.id":value="categoria.id">
+                {{ categoria.nome }}
+              </option>
+
+              <option value="sem-categoria"> Sem categoria </option>
             </select>
           </div>
 
@@ -120,6 +129,7 @@
               <tr>
                 <th>Tombo</th>
                 <th>Descrição</th>
+                <th>Categoria</th>
                 <th>Bloco</th>
                 <th>Sala</th>
                 <th>Situação</th>
@@ -132,6 +142,10 @@
 
                 <td class="cell-tombo">{{ item.numeroTombo }}</td>
                 <td>{{ item.descricao || 'Sem descrição' }}</td>
+                <td>
+                  <span v-if="item.categoriaNome" class="categoria-badge"> {{ item.categoriaNome }} </span>
+                  <span v-else class="categoria-sem-vinculo"> Sem categoria </span>
+                </td>
                 <td>{{ item.nomeBloco }}</td>
                 <td>{{ item.nomeSala }}</td>
 
@@ -139,13 +153,15 @@
                   <span class="status-badge" :class="statusClass(item.ativo)"> {{ formatarStatus(item.ativo) }} </span>
                 </td>
 
-                <td>
-                  <button type="button" class="acao-btn" title="Visualizar" @click.stop="selecionar(item)" > 👁 </button>
+                <td class="acoes-coluna">
+                  <button type="button" class="btn-menu-acoes":aria-label="`Ações do patrimônio ${item.numeroTombo}`":aria-expanded="menuPatrimonioAberto === item.id" aria-haspopup="menu" @click.stop="alternarMenuPatrimonio(item, $event)">
+                    ⋮
+                  </button>
                 </td>
               </tr>
 
               <tr v-if="!carregando && resultadosFiltrados.length === 0">
-                <td colspan="6" class="vazio"> Nenhum patrimônio encontrado. </td>
+                <td colspan="7" class="vazio"> Nenhum patrimônio encontrado. </td>
               </tr>
 
             </tbody>
@@ -179,11 +195,22 @@
 
               <strong>{{ selecionado.numeroTombo }}</strong>
 
-              <span class="status-badge" :class="statusClass(selecionado.status)">{{ formatarStatus(selecionado.ativo) }}</span>
+              <span class="status-badge" :class="statusClass(selecionado.ativo)">{{ formatarStatus(selecionado.ativo) }}</span>
             </div>
           </div>
 
           <ul class="detalhes-lista">
+
+            <li>
+              <span class="detalhes-label">Categoria</span>
+              <strong> {{ selecionado.categoriaNome || 'Sem categoria' }} </strong>
+            </li>
+
+            <li v-if="selecionado.categoriaCodigo">
+              <span class="detalhes-label"> Código da categoria </span>
+              <strong>{{ selecionado.categoriaCodigo }}</strong>
+            </li>
+
             <li>
               <span class="detalhes-label">Estado de conservação</span>
 
@@ -218,22 +245,42 @@
       </div>
     </main>
   </div>
+
+  <Teleport to="body">
+    <template v-if="menuPatrimonioAberto">
+      <div class="menu-acoes-fundo" @click="fecharMenuPatrimonio"></div>
+
+      <div class="menu-patrimonio-flutuante" role="menu":style="{ top: `${posicaoMenuPatrimonio.top}px`, left: `${posicaoMenuPatrimonio.left}px`, }">
+        <template v-for="item in patrimonios.filter(p => p.id === menuPatrimonioAberto)":key="item.id">
+          <button type="button" role="menuitem" @click="visualizarPeloMenu(item)"> Visualizar detalhes </button>
+          <button type="button" role="menuitem" @click="editarPeloMenu(item)"> Editar patrimônio </button>
+        </template>
+      </div>
+    </template>
+  </Teleport>
+
 </template>
 
 
 <script setup>
 import { computed, reactive, ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { patrimonioService } from '@/services/patrimonioService'
 
 const patrimonios = ref([])
 const selecionado = ref(null)
 const carregando = ref(false)
 const erroConsulta = ref('')
+const router = useRouter()
+const menuPatrimonioAberto = ref(null)
+
+const posicaoMenuPatrimonio = ref({ top: 0, left: 0, })
 
 const filtros = reactive({
   tombo: '',
   sala: '',
   bloco: '',
+  categoria: '',
 })
 
 const salas = computed(() =>
@@ -244,13 +291,37 @@ const blocos = computed(() =>
   [...new Set(patrimonios.value.map(p => p.nomeBloco).filter(Boolean))].sort()
 )
 
+const categorias = computed(() => {
+  const lista = patrimonios.value
+    .filter(p => p.categoriaId)
+    .map(p => ({ id: p.categoriaId, nome: p.categoriaNome || 'Sem nome', }))
+
+  return [...new Map(
+    lista.map(categoria => [categoria.id, categoria])).values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+})
+
+function editarPeloMenu(item) {
+  fecharMenuPatrimonio()
+
+  router.push({
+    name: 'patrimonio-editar',
+    params: {
+      id: item.id,
+    },
+  })
+}
+
 const resultadosFiltrados = computed(() => {
   const tombo = filtros.tombo.trim().toLowerCase()
 
   return patrimonios.value.filter(item =>
     (!tombo || item.numeroTombo?.toLowerCase().includes(tombo)) &&
+
     (!filtros.sala || item.nomeSala === filtros.sala) &&
-    (!filtros.bloco || item.nomeBloco === filtros.bloco)
+
+    (!filtros.bloco || item.nomeBloco === filtros.bloco) &&
+
+    (!filtros.categoria || (filtros.categoria === 'sem-categoria' ? !item.categoriaId : item.categoriaId === filtros.categoria))
   )
 })
 
@@ -301,24 +372,17 @@ function pesquisar() {
 function limparFiltros() {
   filtros.tombo = ''
   filtros.sala = ''
+  filtros.categoria = ''
   filtros.bloco = ''
   selecionado.value = patrimonios.value[0] ?? null
 }
 
 function statusClass(ativo) {
-  return ativo === true
-    ? 'badge-green'
-    : ativo === false
-      ? 'badge-red'
-      : 'badge-gray'
+  return ativo === true ? 'badge-green' : ativo === false ? 'badge-red' : 'badge-gray'
 }
 
 function formatarStatus(ativo) {
-  return ativo === true
-    ? 'Ativo'
-    : ativo === false
-      ? 'Inativo'
-      : 'Não informado'
+  return ativo === true ? 'Ativo' : ativo === false ? 'Inativo' : 'Não informado'
 }
 
 function formatarData(data) {
@@ -335,6 +399,41 @@ function formatarValor(valor) {
     style: 'currency',
     currency: 'BRL',
   })
+}
+
+function fecharMenuPatrimonio() {
+  menuPatrimonioAberto.value = null
+}
+
+function alternarMenuPatrimonio(item, evento) {
+  if (menuPatrimonioAberto.value === item.id) {
+    fecharMenuPatrimonio()
+    return
+  }
+
+  const rect = evento.currentTarget.getBoundingClientRect()
+
+  const largura = 220
+  const altura = 100
+  const margem = 8
+
+  const abrirParaCima = window.innerHeight - rect.bottom < altura + margem
+
+  posicaoMenuPatrimonio.value = {
+    top: abrirParaCima ? Math.max(margem, rect.top - altura - 5) : rect.bottom + 5,
+
+    left: Math.max(
+      margem,
+      Math.min(rect.right - largura, window.innerWidth - largura - margem)
+    ),
+  }
+
+  menuPatrimonioAberto.value = item.id
+}
+
+function visualizarPeloMenu(item) {
+  fecharMenuPatrimonio()
+  selecionar(item)
 }
 
 onMounted(carregarPatrimonios)
@@ -453,7 +552,7 @@ onMounted(carregarPatrimonios)
 .filtros-row {
   display: grid;
 
-  grid-template-columns: 1fr 1fr 1fr auto auto;
+  grid-template-columns: repeat(4, minmax(140px, 1fr)) auto auto;
 
   gap: 14px;
 
@@ -1012,6 +1111,87 @@ onMounted(carregarPatrimonios)
   background: #f8fafc;
 }
 
+
+.categoria-badge {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.categoria-sem-vinculo {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Botão de ações */
+
+
+.acoes-coluna {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.btn-menu-acoes {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: white;
+  color: #334155;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.btn-menu-acoes:hover {
+  background: #f1f5f9;
+}
+
+.menu-acoes-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: transparent;
+}
+
+.menu-patrimonio-flutuante {
+  position: fixed;
+  z-index: 9999;
+  width: 220px;
+  padding: 5px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: white;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.13);
+}
+
+.menu-patrimonio-flutuante button {
+  width: 100%;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #334155;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-patrimonio-flutuante button:hover {
+  background: #f1f5f9;
+}
+
+
 /* ========================================= */
 /* RESPONSIVIDADE */
 /* ========================================= */
@@ -1047,4 +1227,17 @@ onMounted(carregarPatrimonios)
     grid-template-columns: 1fr;
   }
 }
+
+@media (min-width: 1201px) and (max-width: 1450px) {
+  .filtros-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 750px) {
+  .consulta-content {
+    padding: 16px 12px;
+  }
+}
+
 </style>

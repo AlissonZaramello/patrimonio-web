@@ -14,7 +14,7 @@
 
         <span class="breadcrumb-separator">›</span>
 
-        <span class="breadcrumb-current">Cadastro</span>
+        <span class="breadcrumb-current">{{modoEdicao ? 'Edição' : 'Cadastro'}}</span>
       </nav>
 
       <!-- Layout principal: formulário + resumo -->
@@ -26,7 +26,7 @@
           <h2 class="form-title">
             <span class="form-title-icon">📋</span>
 
-            Dados do Patrimônio
+            {{modoEdicao ? 'Editar Patrimônio' : 'Dados do Patrimônio'}}
 
           </h2>
 
@@ -56,7 +56,7 @@
                 <input id="descricao" v-model="patrimonio.descricao" type="text" placeholder="Ex: Computador Desktop Dell OptiPlex" />
               </div>
 
-              <div class="field">
+              <div v-if="!modoEdicao" class="field">
                 <label for="sala">Sala <em>*</em></label>
 
                 <select id="sala" v-model="patrimonio.salaId" required :disabled="carregandoSalas">
@@ -70,6 +70,31 @@
 
                 </select>
               </div>
+
+              <div v-if="modoEdicao" class="field">
+                <label>Localização atual</label>
+
+                <div class="localizacao-bloqueada">
+                  <strong> {{ salaOriginal?.nome || 'Não informada' }} </strong>
+
+                  <small> Bloco: {{ salaOriginal?.bloco || 'Não informado' }} </small>
+
+                  <p> Para transferir este patrimônio para outra sala, utilize o módulo de Movimentações. </p>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="categoria"> Categoria </label>
+
+                <select id="categoria" v-model="patrimonio.categoriaId":disabled="carregandoCategorias">
+
+                  <option v-for="categoria in categorias":key="categoria.id":value="categoria.id">
+                    {{ categoria.nome }}
+                    {{ categoria.ativo ? '' : '(Inativa — categoria atual)' }}
+                  </option>
+                </select>
+              </div>
+
             </section>
             <!-- Coluna 2: informações complementares -->
             <section class="form-column">
@@ -103,15 +128,14 @@
 
           <!-- Ações -->
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary" :disabled="salvando">
-              {{ salvando ? '⏳ Salvando...' : '💾 Salvar' }}
+            <button type="submit" class="btn btn-primary":disabled="salvando || carregandoPatrimonio">
+              {{ salvando ? '⏳ Salvando...' : modoEdicao ? '💾 Salvar Alterações' : '💾 Cadastrar Patrimônio' }}
             </button>
-
             <button type="button" class="btn btn-secondary" @click="router.push('/patrimonios')">
               Cancelar
             </button>
 
-            <button type="button" class="btn btn-outline" @click="limpar">🧹 Limpar Campos</button>
+            <button v-if="!modoEdicao" type="button" class="btn btn-outline" @click="limpar">🧹 Limpar Campos</button>
           </div>
         </form>
 
@@ -141,7 +165,13 @@
             <li>
               <span class="resumo-label">Sala</span>
 
-              <strong>{{salaSelecionada?.nome || '—' }}</strong>
+              <strong>{{modoEdicao ? (salaOriginal?.nome || '—') : (salaSelecionada?.nome || '—')}}</strong>
+            </li>
+
+            <li>
+              <span class="resumo-label">Categoria</span>
+
+              <strong> {{ categoriaSelecionada?.nome || 'Não definida' }} </strong>
             </li>
 
             <li>
@@ -167,21 +197,60 @@
       </div>
     </main>
   </div>
+
+  <Teleport to="body">
+    <div v-if="modalSucessoAberto" class="modal-overlay">
+      <section class="modal-sucesso" role="dialog" aria-modal="true" aria-labelledby="titulo-sucesso">
+
+        <div class="sucesso-icone"> ✓ </div>
+
+        <h2 id="titulo-sucesso"> {{modoEdicao ? 'Patrimônio atualizado!' : 'Patrimônio cadastrado!'}} </h2>
+
+        <p>
+          {{ modoEdicao ? 'As alterações foram salvas com sucesso.' : 'O patrimônio foi cadastrado com sucesso e já está disponível para consulta.'}}
+        </p>
+
+        <div class="sucesso-detalhes">
+          <span>Número de tombamento</span>
+          <strong> {{ patrimonioCadastrado?.numeroTombo }} </strong>
+        </div>
+
+        <button type="button" class="btn-voltar-patrimonios" @click="router.push('/patrimonios')">
+          Voltar para patrimônios
+        </button>
+      </section>
+    </div>
+  </Teleport>
+
 </template>
 
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { patrimonioService } from '@/services/patrimonioService'
+import { categoriaService } from '@/services/categoriaService'
 import { requisicao } from '@/services/conferenciaService'
 
 const router = useRouter()
+const route = useRoute()
+
+const modoEdicao = computed(() => route.name === 'patrimonio-editar')
+const patrimonioId = computed(() => modoEdicao.value ? String(route.params.id) : null)
+
+const carregandoPatrimonio = ref(false)
+const salaOriginal = ref(null)
+const categoriaOriginal = ref(null)
 
 const salas = ref([])
 const carregandoSalas = ref(false)
+const categorias = ref([])
+const carregandoCategorias = ref(false)
 const salvando = ref(false)
 const erros = ref([])
+const modalSucessoAberto = ref(false)
+const patrimonioCadastrado = ref(null)
+
 
 const estados = ['Novo', 'Bom', 'Regular', 'Em Manutenção']
 
@@ -189,6 +258,7 @@ const formularioInicial = () => ({
   numeroTombo: '',
   descricao: '',
   salaId: '',
+  categoriaId: '',
   dataAquisicao: '',
   valorAquisicao: '',
   estadoConservacao: 'Novo',
@@ -207,6 +277,10 @@ const valorFormatado = computed(() => {
 
 const salaSelecionada = computed(() =>
   salas.value.find(sala => sala.id === patrimonio.salaId)
+)
+
+const categoriaSelecionada = computed(() =>
+  categorias.value.find(categoria => categoria.id === patrimonio.categoriaId)
 )
 
 async function carregarSalas() {
@@ -229,68 +303,161 @@ async function carregarSalas() {
   }
 }
 
+async function carregarCategorias() {
+  carregandoCategorias.value = true
+
+  try {
+    const dados = await categoriaService.listar()
+
+    if (!Array.isArray(dados)) {
+
+      throw new Error('Resposta inválida ao consultar categorias.')
+    }
+
+    categorias.value = dados.filter(categoria => categoria.ativo === true || (modoEdicao.value && categoria.id === categoriaOriginal.value?.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  
+  } catch (erro) {
+    erros.value.push(erro.message || 'Não foi possível carregar as categorias.')
+  } finally {
+    carregandoCategorias.value = false
+  }
+}
+
 function limpar() {
   Object.assign(patrimonio, formularioInicial())
   erros.value = []
 }
 
 async function salvar() {
-  if (salvando.value) return
+  if (salvando.value || carregandoPatrimonio.value) return
 
   erros.value = []
 
-  if (!patrimonio.numeroTombo.trim()) {
+  if (!patrimonio.numeroTombo?.trim()) {
+
     erros.value.push('Informe o número do tombamento.')
   }
 
-  if (!patrimonio.descricao.trim()) {
-    erros.value.push('Informe a descrição.')
+  if (!patrimonio.descricao?.trim()) {
+
+    erros.value.push('Informe a descrição do patrimônio.')
   }
 
-  if (!patrimonio.salaId) {
+  if (!modoEdicao.value && !patrimonio.salaId) {
+
     erros.value.push('Selecione uma sala.')
   }
 
   if (!patrimonio.dataAquisicao) {
+
     erros.value.push('Informe a data de aquisição.')
   }
 
-  if (
-    patrimonio.valorAquisicao === '' ||
-    Number(patrimonio.valorAquisicao) < 0
-  ) {
+  if (patrimonio.valorAquisicao === '' || patrimonio.valorAquisicao == null || !Number.isFinite(Number(patrimonio.valorAquisicao)) || Number(patrimonio.valorAquisicao) < 0 ) {
+
     erros.value.push('Informe um valor de aquisição válido.')
   }
 
-  if (erros.value.length) return
+  if (!patrimonio.estadoConservacao) {
+
+    erros.value.push('Selecione o estado de conservação.')
+  }
+
+  if (erros.value.length > 0) return
 
   salvando.value = true
 
   try {
-    await patrimonioService.criar({
+    const dados = {
       numeroTombo: patrimonio.numeroTombo.trim(),
       descricao: patrimonio.descricao.trim(),
       valorAquisicao: Number(patrimonio.valorAquisicao),
       dataAquisicao: patrimonio.dataAquisicao,
       estadoConservacao: patrimonio.estadoConservacao,
-      salaId: patrimonio.salaId,
       fotoUrl: null,
-      tagNfcId: null,
-      ativo: true,
-    })
+      categoriaId: patrimonio.categoriaId || null,
+    }
 
-    alert('Patrimônio cadastrado com sucesso!')
-    router.push('/patrimonios')
+    let resultado
+
+    if (modoEdicao.value) {
+
+      resultado = await patrimonioService.atualizar(patrimonioId.value, dados)
+    } else {
+      resultado = await patrimonioService.criar({
+        ...dados,
+        salaId: patrimonio.salaId,
+        tagNfcId: null,
+        ativo: true,
+      })
+    }
+
+    patrimonioCadastrado.value = resultado
+    modalSucessoAberto.value = true
+
   } catch (erro) {
-    erros.value = [
-      erro.message || 'Não foi possível cadastrar o patrimônio.'
-    ]
+    erros.value = [erro.message || 'Não foi possível salvar o patrimônio.']
   } finally {
     salvando.value = false
   }
 }
 
-onMounted(carregarSalas)
+
+async function carregarPatrimonioEdicao() {
+  if (!modoEdicao.value || !patrimonioId.value) return
+
+  carregandoPatrimonio.value = true
+  erros.value = []
+
+  try {
+    const dados = await patrimonioService.listar()
+
+    if (!Array.isArray(dados)) {
+
+      throw new Error('Resposta inválida ao consultar patrimônios.')
+    }
+
+    const encontrado = dados.find(item => item.id === patrimonioId.value)
+
+    if (!encontrado) {
+
+      throw new Error('Patrimônio não encontrado ou sem permissão de acesso.')
+    }
+
+    Object.assign(patrimonio, {
+      numeroTombo: encontrado.numeroTombo ?? '',
+      descricao: encontrado.descricao ?? '',
+      dataAquisicao: encontrado.dataAquisicao ?? '',
+      valorAquisicao: encontrado.valorAquisicao ?? '',
+      estadoConservacao: encontrado.estadoConservacao ?? 'Novo',
+      categoriaId: encontrado.categoriaId ?? '',
+    })
+
+    salaOriginal.value = {
+      nome: encontrado.nomeSala,
+      bloco: encontrado.nomeBloco,
+    }
+
+    categoriaOriginal.value = {
+      id: encontrado.categoriaId,
+      nome: encontrado.categoriaNome,
+    }
+  } catch (erro) {
+
+    erros.value = [erro.message || 'Não foi possível carregar o patrimônio.']
+  } finally {
+    carregandoPatrimonio.value = false
+  }
+}
+
+onMounted(async () => {
+  if (modoEdicao.value) {
+    await carregarPatrimonioEdicao()
+    await carregarCategorias()
+  } else {
+    await Promise.all([ carregarSalas(), carregarCategorias(),])
+  }
+})
 </script>
 
 
@@ -348,6 +515,92 @@ onMounted(carregarSalas)
   color: #152238;
 
   font-weight: 600;
+}
+
+/* MODAL */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.modal-sucesso {
+  width: 100%;
+  max-width: 430px;
+  padding: 32px;
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+}
+
+.sucesso-icone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 70px;
+  height: 70px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  background: #dcfce7;
+  color: #16a34a;
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.modal-sucesso h2 {
+  margin: 0 0 12px;
+  color: #152238;
+  font-size: 23px;
+}
+
+.modal-sucesso p {
+  margin-bottom: 24px;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.sucesso-detalhes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  margin-bottom: 24px;
+  border-radius: 10px;
+  background: #f1f5f9;
+}
+
+.sucesso-detalhes span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.sucesso-detalhes strong {
+  color: #152238;
+  font-size: 18px;
+}
+
+.btn-voltar-patrimonios {
+  width: 100%;
+  padding: 13px 18px;
+  border: none;
+  border-radius: 9px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-voltar-patrimonios:hover {
+  background: #1d4ed8;
 }
 
 /* ========================================= */
@@ -492,6 +745,30 @@ onMounted(carregarSalas)
   border-color: #2563eb;
 
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.localizacao-bloqueada {
+  padding: 14px 16px;
+  border: 1px solid #bfdbfe;
+  border-radius: 9px;
+  background: #eff6ff;
+}
+
+.localizacao-bloqueada strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #1e40af;
+}
+
+.localizacao-bloqueada small {
+  color: #475569;
+}
+
+.localizacao-bloqueada p {
+  margin: 12px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 /* Estado de conservação: radios */

@@ -12,6 +12,8 @@ import ResetarSenhaView from '@/views/ResetarSenhaView.vue'
 import ConferenciasView from '@/views/ConferenciasView.vue'
 import CiclosView from '@/views/CiclosView.vue'
 import EstruturaView from '@/views/EstruturaView.vue'
+import PatrimoniosView from '@/views/PatrimoniosView.vue'
+import CategoriasTab from '@/components/patrimonios/CategoriasTab.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -62,15 +64,34 @@ const router = createRouter({
 
         {
           path: 'patrimonios',
-          component: PatrimonioConsultaView,
-          meta: {
-            title: 'Consulta de Patrimônios',
-            description: 'Pesquisa e gerenciamento de bens patrimoniais cadastrados',
-            headerAction: {
-              label: '＋ Novo Patrimônio',
-              to: '/patrimonios/cadastro'
-            }
-          }
+          component: PatrimoniosView,
+          children: [
+            {
+              path: '',
+              name: 'patrimonios',
+              component: PatrimonioConsultaView,
+              meta: {
+                title: 'Gerenciamento de Patrimônios',
+                description: 'Consulta e administração dos bens patrimoniais',
+                headerAction: {
+                  label: '＋ Novo Patrimônio',
+                  to: '/patrimonios/cadastro',
+                },
+              },
+            },
+
+            {
+              path: 'categorias',
+              name: 'patrimonios-categorias',
+              component: CategoriasTab,
+              meta: {
+                title: 'Gerenciamento de Patrimônios',
+                description: 'Categorias e periodicidades de conferência',
+                requiresAdmin: true,
+              },
+            },
+            
+          ],
         },
 
         {
@@ -78,8 +99,20 @@ const router = createRouter({
           component: PatrimonioCadastroView,
           meta: {
             title: 'Cadastro de Patrimônio',
-            description: 'Registro e gerenciamento de bens patrimoniais'
+            description: 'Registro e gerenciamento de bens patrimoniais',
+            requiresAdmin: true,
           }
+        },
+
+        {
+          path: 'patrimonios/:id/editar',
+          name: 'patrimonio-editar',
+          component: PatrimonioCadastroView,
+          meta: {
+            title: 'Editar Patrimônio',
+            description: 'Atualização dos dados cadastrais do patrimônio',
+            requiresAdmin: true,
+          },
         },
 
         {

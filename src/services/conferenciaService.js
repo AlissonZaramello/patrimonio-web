@@ -2,39 +2,68 @@
 const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
 
 export async function requisicao(caminho, opcoes = {}) {
+  const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
   const token = localStorage.getItem('token')
 
-  if (!apiUrl) {
-    throw new Error('A URL da API não está configurada.')
+  let resposta
+
+  try {
+    resposta = await fetch(`${apiUrl}${caminho}`, {
+      ...opcoes,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(typeof opcoes.body === 'string'
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...opcoes.headers,
+      },
+    })
+  } catch (erro) {
+    console.error('Falha de conexão com a API:', erro)
+
+    throw new Error(
+      'Não foi possível conectar à API. Verifique sua conexão e tente novamente.'
+    )
   }
 
-  const resposta = await fetch(`${apiUrl}${caminho}`, {
-    ...opcoes,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...opcoes.headers,
-    },
-  })
+  const texto = await resposta.text()
+
+  let dados = null
+
+  if (texto) {
+    try {
+      dados = JSON.parse(texto)
+    } catch {
+      dados = texto
+    }
+  }
 
   if (!resposta.ok) {
-    let mensagem = 'Erro ao comunicar com a API.'
+    console.error('Erro retornado pela API:', {
+      status: resposta.status,
+      dados,
+    })
 
-    try {
-      const erro = await resposta.json()
-      mensagem = erro.mensagem || mensagem
-    } catch {
-      // Mantém a mensagem padrão.
-    }
+    const mensagem =
+      (typeof dados === 'object' && dados !== null && (
+        dados.detail ||
+        dados.message ||
+        dados.mensagem ||
+        dados.error ||
+        dados.erro ||
+        dados.title
+      )) ||
+      (typeof dados === 'string' ? dados : null) ||
+      `A operação falhou (HTTP ${resposta.status}).`
 
-    throw new Error(mensagem)
+    const erro = new Error(mensagem)
+    erro.status = resposta.status
+    erro.dados = dados
+
+    throw erro
   }
 
-  if (resposta.status === 204) {
-    return null
-  }
-
-  return resposta.json()
+  return dados
 }
 
 export const conferenciaService = {
